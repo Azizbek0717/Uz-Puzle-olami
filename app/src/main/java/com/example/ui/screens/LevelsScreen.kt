@@ -63,7 +63,7 @@ fun LevelsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 920.dp),
+                .widthIn(max = 1440.dp),
         ) {
             // Top Title + Progress
             Column(

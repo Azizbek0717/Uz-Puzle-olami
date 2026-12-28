@@ -75,8 +75,8 @@ fun CollectionScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 860.dp)
-                .padding(horizontal = 16.dp),
+                .widthIn(max = 1360.dp)
+                .padding(horizontal = 20.dp),
         ) {
             Spacer(modifier = Modifier.height(12.dp))
             Text(
