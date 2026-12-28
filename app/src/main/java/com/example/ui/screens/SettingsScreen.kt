@@ -442,6 +442,18 @@ private fun MusicTrackRow(
             )
         }
         if (selected) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = accent.copy(alpha = 0.16f),
+            ) {
+                Text(
+                    text = "Ijro",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = accent,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
             Icon(
                 imageVector = Icons.Rounded.CheckCircle,
                 contentDescription = null,

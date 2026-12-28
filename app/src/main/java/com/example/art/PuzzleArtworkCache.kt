@@ -3,38 +3,57 @@ package com.example.art
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.net.Uri
 import android.util.LruCache
-import com.example.data.model.PuzzleCategory
 import com.example.data.model.PuzzleLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import kotlin.math.min
 
+/**
+ * Memory + permanent disk cache backed exclusively by real photographs:
+ * - Levels 1..4: bundled flagship high-resolution assets
+ * - Level 5: user's bundled niece photo
+ * - Levels 6..100: real internet photographs fetched via RealPhotoFetcher (NASA & Wikimedia Commons)
+ *
+ * No procedural/fake drawings are used anywhere.
+ */
 class PuzzleArtworkCache(private val context: Context) {
 
-    private val thumbCache = object : LruCache<String, Bitmap>(16 * 1024) {
+    private val photoFetcher = RealPhotoFetcher(context)
+
+    private val thumbCache = object : LruCache<String, Bitmap>(18 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    private val fullCache = object : LruCache<String, Bitmap>(28 * 1024) {
+    private val fullCache = object : LruCache<String, Bitmap>(32 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount / 1024
     }
 
-    suspend fun getThumbnail(level: PuzzleLevel, sizePx: Int = 280): Bitmap {
+    suspend fun getThumbnail(level: PuzzleLevel, sizePx: Int = 300): Bitmap? {
         val key = "thumb_${level.id}_$sizePx"
         thumbCache.get(key)?.let { return it }
 
-        return withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.IO) {
             thumbCache.get(key)?.let { return@withContext it }
-            val bmp = renderLevelBitmap(level, sizePx, sizePx)
-            thumbCache.put(key, bmp)
+
+            val bundledRes = level.bundledDrawableRes
+            val bmp = if (bundledRes != null) {
+                decodeResourceScaled(bundledRes, sizePx, sizePx)
+            } else {
+                val file = photoFetcher.getCachedFile(level.id, isThumbnail = true)
+                    ?: photoFetcher.fetchAndCache(level, isThumbnail = true)
+                file?.let { decodeFileScaled(it, sizePx, sizePx) }
+            }
+            if (bmp != null) {
+                thumbCache.put(key, bmp)
+            }
             bmp
         }
     }
 
-    suspend fun getFullBitmap(level: PuzzleLevel, sizePx: Int = 860): Bitmap {
+    suspend fun getFullBitmap(level: PuzzleLevel, sizePx: Int = 860): Bitmap? {
         val widthPx = if (level.cols > level.rows) maxOf(sizePx, 1000) else sizePx
         val heightPx = if (level.cols != level.rows) {
             (widthPx.toFloat() * level.rows / level.cols).toInt().coerceAtLeast(360)
@@ -44,10 +63,21 @@ class PuzzleArtworkCache(private val context: Context) {
         val key = "full_${level.id}_${widthPx}x${heightPx}"
         fullCache.get(key)?.let { return it }
 
-        return withContext(Dispatchers.Default) {
+        return withContext(Dispatchers.IO) {
             fullCache.get(key)?.let { return@withContext it }
-            val bmp = renderLevelBitmap(level, widthPx, heightPx)
-            fullCache.put(key, bmp)
+
+            val bundledRes = level.bundledDrawableRes
+            val bmp = if (bundledRes != null) {
+                decodeResourceScaled(bundledRes, widthPx, heightPx)
+            } else {
+                val file = photoFetcher.getCachedFile(level.id, isThumbnail = false)
+                    ?: photoFetcher.fetchAndCache(level, isThumbnail = false)
+                    ?: photoFetcher.getCachedFile(level.id, isThumbnail = true)
+                file?.let { decodeFileScaled(it, widthPx, heightPx) }
+            }
+            if (bmp != null) {
+                fullCache.put(key, bmp)
+            }
             bmp
         }
     }
@@ -77,9 +107,8 @@ class PuzzleArtworkCache(private val context: Context) {
         }
     }
 
-    private fun renderLevelBitmap(level: PuzzleLevel, widthPx: Int, heightPx: Int): Bitmap {
-        val resId = level.bundledDrawableRes
-        if (resId != null) {
+    private fun decodeResourceScaled(resId: Int, widthPx: Int, heightPx: Int): Bitmap? {
+        return try {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeResource(context.resources, resId, opts)
             val maxDim = maxOf(widthPx, heightPx)
@@ -88,28 +117,38 @@ class PuzzleArtworkCache(private val context: Context) {
                 sample *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-            val decoded = BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
-            if (decoded != null) {
-                return if (widthPx == heightPx) {
-                    centerCropSquare(decoded, widthPx)
-                } else {
-                    centerCropAspect(decoded, widthPx, heightPx)
-                }
-            }
+            val decoded = BitmapFactory.decodeResource(context.resources, resId, decodeOpts) ?: return null
+            if (widthPx == heightPx) centerCropSquare(decoded, widthPx)
+            else centerCropAspect(decoded, widthPx, heightPx)
+        } catch (_: Exception) {
+            null
         }
+    }
 
-        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val w = widthPx.toFloat()
-        val h = heightPx.toFloat()
-        when (level.category) {
-            PuzzleCategory.NATURE -> NatureArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
-            PuzzleCategory.COSMOS -> CosmosArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
-            PuzzleCategory.CARTOON -> CartoonArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
-            PuzzleCategory.ANIMALS -> AnimalsArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
-            PuzzleCategory.WORLD -> WorldArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
+    private fun decodeFileScaled(file: File, widthPx: Int, heightPx: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                // Corrupt download; delete so next retry fetches cleanly
+                file.delete()
+                return null
+            }
+            val maxDim = maxOf(widthPx, heightPx)
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= maxDim && bounds.outHeight / (sample * 2) >= maxDim) {
+                sample *= 2
+            }
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = BitmapFactory.decodeFile(file.absolutePath, decodeOpts) ?: return null
+            if (widthPx == heightPx) centerCropSquare(decoded, widthPx)
+            else centerCropAspect(decoded, widthPx, heightPx)
+        } catch (_: Exception) {
+            null
         }
-        return bmp
     }
 
     private fun centerCropAspect(source: Bitmap, targetW: Int, targetH: Int): Bitmap {
@@ -120,9 +159,11 @@ class PuzzleArtworkCache(private val context: Context) {
         } else {
             source.width to (source.width / targetAspect).toInt()
         }
-        val startX = ((source.width - cropW) / 2).coerceAtLeast(0)
-        val startY = ((source.height - cropH) / 2).coerceAtLeast(0)
-        val cropped = Bitmap.createBitmap(source, startX, startY, cropW.coerceAtMost(source.width), cropH.coerceAtMost(source.height))
+        val safeW = cropW.coerceIn(1, source.width)
+        val safeH = cropH.coerceIn(1, source.height)
+        val startX = ((source.width - safeW) / 2).coerceAtLeast(0)
+        val startY = ((source.height - safeH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(source, startX, startY, safeW, safeH)
         val scaled = if (cropped.width != targetW || cropped.height != targetH) {
             Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
         } else cropped
@@ -132,9 +173,9 @@ class PuzzleArtworkCache(private val context: Context) {
     }
 
     private fun centerCropSquare(source: Bitmap, targetSize: Int): Bitmap {
-        val side = min(source.width, source.height)
-        val startX = (source.width - side) / 2
-        val startY = (source.height - side) / 2
+        val side = min(source.width, source.height).coerceAtLeast(1)
+        val startX = ((source.width - side) / 2).coerceAtLeast(0)
+        val startY = ((source.height - side) / 2).coerceAtLeast(0)
         val cropped = Bitmap.createBitmap(source, startX, startY, side, side)
         val scaled = if (side != targetSize) {
             Bitmap.createScaledBitmap(cropped, targetSize, targetSize, true)

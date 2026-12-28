@@ -23,7 +23,7 @@ class BackgroundMusicPlayer {
     private var activeTrack: MusicTrack = MusicCatalog.tracks.first()
 
     @Volatile
-    private var targetVolume: Float = 0.35f // 35% gentle default ("pas ovoz")
+    private var targetVolume: Float = 0.50f
 
     @Volatile
     private var isPaused: Boolean = false
@@ -37,24 +37,35 @@ class BackgroundMusicPlayer {
     private var workerThread: Thread? = null
 
     fun setTrack(track: MusicTrack) {
-        if (activeTrack.id != track.id) {
-            activeTrack = track
+        val changed = activeTrack.id != track.id
+        activeTrack = track
+        if (changed) {
             resetTrackRequested = true
+        }
+        // Always ensure playback engine is alive when user picks a track
+        if (!isRunning) {
+            start()
+        } else {
+            isPaused = false
         }
     }
 
     fun getCurrentTrack(): MusicTrack = activeTrack
 
     /**
-     * Volume percent in [0, 100]. Uses a natural perceptual curve.
+     * Volume percent in [0, 100]. Gentle perceptual curve that stays clearly audible on TV speakers.
      */
     fun setVolumePercent(percent: Int) {
         val clamped = percent.coerceIn(0, 100) / 100f
-        targetVolume = clamped.pow(1.45f)
+        targetVolume = if (clamped <= 0.005f) 0f else clamped.pow(1.1f)
+        if (targetVolume > 0f && !isRunning) {
+            start()
+        }
     }
 
+    @Synchronized
     fun start() {
-        if (isRunning) {
+        if (isRunning && workerThread?.isAlive == true) {
             isPaused = false
             return
         }
@@ -62,7 +73,7 @@ class BackgroundMusicPlayer {
         isPaused = false
         workerThread = Thread({ renderLoop() }, "PazlMusicSynth").apply {
             isDaemon = true
-            priority = Thread.NORM_PRIORITY - 1
+            priority = Thread.NORM_PRIORITY
             start()
         }
     }
@@ -73,8 +84,12 @@ class BackgroundMusicPlayer {
 
     fun resume() {
         isPaused = false
+        if (!isRunning || workerThread?.isAlive != true) {
+            start()
+        }
     }
 
+    @Synchronized
     fun release() {
         isRunning = false
         workerThread?.interrupt()
@@ -104,7 +119,8 @@ class BackgroundMusicPlayer {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_GAME)
+                        // USAGE_MEDIA routes reliably through Android TV speakers & HDMI ARC
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                         .build()
                 )
@@ -123,7 +139,13 @@ class BackgroundMusicPlayer {
             return
         }
 
-        val voices = Array(10) { Voice() }
+        if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
+            try { audioTrack.release() } catch (_: Exception) {}
+            isRunning = false
+            return
+        }
+
+        val voices = Array(12) { Voice() }
         val delayLine = DoubleArray(delaySamples)
         var delayIdx = 0
         var smoothGain = targetVolume.toDouble()
@@ -135,6 +157,7 @@ class BackgroundMusicPlayer {
         var stepIndex = 0
         var samplesUntilNextStep = 0
         var voiceCursor = 0
+        var wasPlaying = false
 
         fun triggerNote(midi: Int, durationSec: Double, amplitude: Double, isMelody: Boolean) {
             if (midi <= 0) return
@@ -151,15 +174,31 @@ class BackgroundMusicPlayer {
 
         try {
             audioTrack.play()
+            wasPlaying = true
             while (isRunning && !Thread.currentThread().isInterrupted) {
-                if (isPaused || targetVolume <= 0.0005f) {
-                    smoothGain *= 0.85
+                if (isPaused || targetVolume <= 0.001f) {
+                    if (wasPlaying) {
+                        try {
+                            audioTrack.pause()
+                            audioTrack.flush()
+                        } catch (_: Exception) {}
+                        wasPlaying = false
+                    }
+                    smoothGain = 0.0
                     try {
-                        Thread.sleep(50L)
+                        Thread.sleep(40L)
                     } catch (_: InterruptedException) {
                         break
                     }
                     continue
+                }
+
+                if (!wasPlaying) {
+                    try {
+                        audioTrack.play()
+                    } catch (_: Exception) {}
+                    wasPlaying = true
+                    smoothGain = targetVolume.toDouble()
                 }
 
                 if (resetTrackRequested) {
@@ -168,6 +207,10 @@ class BackgroundMusicPlayer {
                     samplesUntilNextStep = 0
                     voices.forEach { it.active = false }
                     delayLine.fill(0.0)
+                    lowPassPrev = 0.0
+                    try {
+                        audioTrack.flush()
+                    } catch (_: Exception) {}
                 }
 
                 val track = activeTrack
@@ -181,26 +224,26 @@ class BackgroundMusicPlayer {
                         val stepInBar = stepIndex % stepsPerBar
                         val chord = track.chords[barIndex]
 
-                        // Trigger chord bass & soft pad on beat 1 of each bar
+                        // Warm chord bass & soft pad on beat 1 of each bar
                         if (stepInBar == 0) {
-                            triggerNote(chord[0] - 12, stepDurationSec * stepsPerBar * 1.15, 0.24, false)
+                            triggerNote(chord[0] - 12, stepDurationSec * stepsPerBar * 1.15, 0.42, false)
                             if (track.timbre == InstrumentTimbre.COSMIC_PAD || track.timbre == InstrumentTimbre.RHODES_PAD) {
-                                triggerNote(chord[1], stepDurationSec * stepsPerBar * 1.2, 0.13, false)
-                                triggerNote(chord[2], stepDurationSec * stepsPerBar * 1.2, 0.13, false)
-                                triggerNote(chord[3], stepDurationSec * stepsPerBar * 1.2, 0.11, false)
+                                triggerNote(chord[1], stepDurationSec * stepsPerBar * 1.2, 0.24, false)
+                                triggerNote(chord[2], stepDurationSec * stepsPerBar * 1.2, 0.24, false)
+                                triggerNote(chord[3], stepDurationSec * stepsPerBar * 1.2, 0.20, false)
                             }
                         }
 
-                        // Trigger warm arpeggio note
+                        // Arpeggio accompaniment
                         val arpIdx = track.arpPattern[stepInBar % track.arpPattern.size]
                         if (arpIdx >= 0 && arpIdx < chord.size) {
-                            triggerNote(chord[arpIdx], stepDurationSec * 2.4, 0.14, false)
+                            triggerNote(chord[arpIdx], stepDurationSec * 2.4, 0.26, false)
                         }
 
-                        // Trigger lead melody note
+                        // Lead melody
                         val melNote = track.melody[stepIndex % track.melody.size]
                         if (melNote > 0) {
-                            triggerNote(melNote, stepDurationSec * 3.1, 0.25, true)
+                            triggerNote(melNote, stepDurationSec * 3.1, 0.46, true)
                         }
 
                         stepIndex = (stepIndex + 1) % (track.chords.size * stepsPerBar * 4)
@@ -225,34 +268,33 @@ class BackgroundMusicPlayer {
                         v.ageSamples++
                     }
 
-                    // Gentle warm delay echo feedback
+                    // Lush delay echo feedback
                     val delayed = delayLine[delayIdx]
                     val mixed = dry + delayed * 0.30
-                    delayLine[delayIdx] = tanh(mixed * 0.9) * 0.65
+                    delayLine[delayIdx] = tanh(mixed * 0.85) * 0.62
                     delayIdx = (delayIdx + 1) % delaySamples
 
-                    // Soft one-pole lowpass filter for cozy non-harsh listening
-                    val cutoff = if (track.timbre == InstrumentTimbre.COSMIC_PAD) 0.18 else 0.36
+                    // Warm one-pole lowpass filter
+                    val cutoff = if (track.timbre == InstrumentTimbre.COSMIC_PAD) 0.24 else 0.44
                     lowPassPrev += cutoff * (mixed - lowPassPrev)
 
-                    // Smooth gain transition to avoid zipper noise when dragging slider
-                    smoothGain += (targetVolume - smoothGain) * 0.0025
+                    // Smooth click-free volume tracking
+                    smoothGain += (targetVolume - smoothGain) * 0.004
 
-                    val limited = tanh(lowPassPrev * 1.15) * smoothGain * 0.72
-                    pcmBuffer[i] = (limited * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+                    val limited = tanh(lowPassPrev * 1.1) * smoothGain * 0.90
+                    pcmBuffer[i] = (limited * Short.MAX_VALUE).toInt()
+                        .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                        .toShort()
                 }
 
-                audioTrack.write(pcmBuffer, 0, chunkSize)
+                val written = audioTrack.write(pcmBuffer, 0, chunkSize, AudioTrack.WRITE_BLOCKING)
+                if (written < 0) break
             }
         } catch (_: Exception) {
             // Clean exit on release or audio interrupt
         } finally {
-            try {
-                audioTrack.stop()
-            } catch (_: Exception) {}
-            try {
-                audioTrack.release()
-            } catch (_: Exception) {}
+            try { audioTrack.stop() } catch (_: Exception) {}
+            try { audioTrack.release() } catch (_: Exception) {}
             isRunning = false
         }
     }

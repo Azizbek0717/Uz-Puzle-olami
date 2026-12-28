@@ -122,6 +122,121 @@ object LevelCatalog {
         "Yorug'lik festivali",
     )
 
+    private val natureQueries = listOf(
+        "golden mountain lake reflection landscape",
+        "cherry blossom sakura valley Japan",
+        "aurora borealis forest night",
+        "waterfall tropical blue river",
+        "autumn maple forest park colorful",
+        "ocean sunset golden beach waves",
+        "lavender field Provence sunrise",
+        "misty pine forest mountains",
+        "desert oasis palm trees dunes",
+        "snowy Alps mountain peak",
+        "emerald canyon river landscape",
+        "tropical palm beach turquoise",
+        "twilight lake reflection mountains",
+        "sunflower field bright sky",
+        "volcano sunrise lava mountain",
+        "winter snowy forest sunlight",
+        "spring tulip field Netherlands",
+        "coral reef underwater colorful fish",
+        "bamboo forest Kyoto Japan",
+        "starry night mountain lake milky way",
+    )
+
+    private val cosmosQueries = listOf(
+        "Saturn rings Cassini",
+        "spiral galaxy Hubble",
+        "total solar eclipse corona",
+        "meteor shower night sky",
+        "nebula stars Hubble",
+        "Orion nebula James Webb",
+        "full moon craters",
+        "comet night sky tail",
+        "Mars surface sunrise rover",
+        "Carina nebula JWST",
+        "Pleiades star cluster",
+        "asteroid belt spacecraft",
+        "supernova remnant Hubble",
+        "Europa icy moon Jupiter",
+        "space shuttle Earth orbit",
+        "Milky Way galaxy night",
+        "Ring nebula Hubble",
+        "Horsehead nebula",
+        "black hole accretion disk",
+        "deep field galaxies JWST",
+    )
+
+    private val cartoonQueries = listOf(
+        "colorful mushroom garden sculpture",
+        "hot air balloons festival sky",
+        "Neuschwanstein fairytale castle",
+        "rocket launch colorful painting",
+        "rainbow tropical island ocean",
+        "treehouse forest fairytale",
+        "yellow submarine colorful art",
+        "Burano colorful pastel houses",
+        "dragon lantern festival colorful",
+        "tall ship sailing sunset",
+        "colorful bakery pastries cakes",
+        "snowy log cabin christmas lights",
+        "Tokyo neon lights night",
+        "autumn pumpkin harvest colorful",
+        "mossy fairytale forest sunlight",
+        "crescent moon night reflection",
+        "vintage toy train colorful",
+        "stargazing silhouette night sky",
+        "Mont Saint Michel sunset ocean",
+        "Keukenhof flower garden colorful",
+    )
+
+    private val animalQueries = listOf(
+        "fluffy kitten blue eyes",
+        "snowy owl wildlife photo",
+        "red fox sunset wildlife",
+        "koi fish pond colorful",
+        "monarch butterfly flower closeup",
+        "red deer forest morning",
+        "peacock feathers closeup",
+        "gray wolf snow portrait",
+        "humpback whale ocean breach",
+        "pink flamingos lake reflection",
+        "giant panda bamboo eating",
+        "African lion portrait golden hour",
+        "scarlet macaw parrot colorful",
+        "emperor penguins Antarctica ice",
+        "hummingbird flying flower",
+        "bottlenose dolphins jumping ocean",
+        "honeybee sunflower macro",
+        "European hedgehog autumn leaves",
+        "black panther leopard portrait",
+        "giraffes savanna sunset Kenya",
+    )
+
+    private val worldQueries = listOf(
+        "Eiffel Tower sunset Paris",
+        "Lisbon yellow tram street",
+        "colorful French macarons",
+        "Chureito pagoda Mount Fuji",
+        "Santorini blue domes Greece",
+        "Venice Grand Canal morning",
+        "lighthouse ocean sunset storm",
+        "Great Pyramids Giza sunset",
+        "rose window stained glass cathedral",
+        "Registan Samarkand blue dome",
+        "Cappadocia hot air balloons Turkey",
+        "Tower Bridge London twilight",
+        "Guanajuato colorful houses Mexico",
+        "Kinderdijk windmills Netherlands",
+        "skyline skyscrapers night lights",
+        "Taj Mahal golden sunrise",
+        "Uzbek silk carpet pattern",
+        "colorful floral mosaic art",
+        "Big Ben clock tower sunset",
+        "sky lantern festival night",
+    )
+
     private val categoryOrder = listOf(
         PuzzleCategory.NATURE,
         PuzzleCategory.ANIMALS,
@@ -148,8 +263,16 @@ object LevelCatalog {
                     PuzzleCategory.WORLD -> worldTitles[variantIndex]
                 }
             }
+            val photoQuery = when (category) {
+                PuzzleCategory.NATURE -> natureQueries[variantIndex]
+                PuzzleCategory.COSMOS -> cosmosQueries[variantIndex]
+                PuzzleCategory.CARTOON -> cartoonQueries[variantIndex]
+                PuzzleCategory.ANIMALS -> animalQueries[variantIndex]
+                PuzzleCategory.WORLD -> worldQueries[variantIndex]
+            }
 
-            // Flagship photorealistic/3D generated assets for levels 1..4 + niece photo on level 5
+            // Flagship bundled assets for levels 1..4 + niece photo on level 5
+            // Levels 6..100 load genuine real photographs from NASA & Wikimedia Commons
             val bundledRes = when (levelId) {
                 1 -> R.drawable.img_puzzle_nature
                 2 -> R.drawable.img_puzzle_animals
@@ -175,6 +298,7 @@ object LevelCatalog {
                     seed = (levelId * 7919L + category.ordinal * 3571L + 131L),
                     variantIndex = variantIndex,
                     bundledDrawableRes = bundledRes,
+                    photoQuery = photoQuery,
                     rewardCoins = rewardCoins,
                     parSeconds = parSeconds,
                 )

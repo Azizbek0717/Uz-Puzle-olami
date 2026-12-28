@@ -197,6 +197,13 @@ private fun PazlOlamiApp(viewModel: PuzzleAppViewModel) {
                     viewModel.startLevel(game.level, forceFresh = true)
                 }
             },
+            onRetryLoad = {
+                if (game.isCustomPhoto) {
+                    viewModel.exitGame()
+                } else {
+                    viewModel.startLevel(game.level, forceFresh = false)
+                }
+            },
         )
         return
     }

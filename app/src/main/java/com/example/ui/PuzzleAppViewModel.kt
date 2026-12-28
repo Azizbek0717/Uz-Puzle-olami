@@ -55,6 +55,7 @@ data class ActiveGameState(
     val earnedCoins: Int = 0,
     val lastSnappedPieceId: Int? = null,
     val hintMessage: String? = null,
+    val loadError: Boolean = false,
 ) {
     val placedCount: Int get() = pieces.count { it.isPlaced }
     val totalCount: Int get() = pieces.size
@@ -81,7 +82,7 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
     private val _currentMusicTrackId = MutableStateFlow(MusicCatalog.tracks.first().id)
     val currentMusicTrackId: StateFlow<String> = _currentMusicTrackId.asStateFlow()
 
-    private var lastNonZeroVolume = 35
+    private var lastNonZeroVolume = 50
 
     init {
         viewModelScope.launch {
@@ -158,6 +159,15 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch {
             val source = artworkCache.getFullBitmap(level, sizePx = 860)
+            if (source == null) {
+                _activeGame.value = ActiveGameState(
+                    level = level,
+                    isLoading = false,
+                    loadError = true,
+                    showGhost = ghostDefault,
+                )
+                return@launch
+            }
             val rawSaved = if (!forceFresh) puzzleRepository.loadSavedBoard(level.id) else null
             val saved = rawSaved?.takeIf { it.pieces.size == level.pieceCount }
             val pieces = saved?.pieces ?: JigsawPieceSlicer.generatePieces(
@@ -561,16 +571,24 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun selectMusicTrack(trackId: String) {
+        val resolved = if (trackId == "auto") {
+            val activeCat = _activeGame.value?.level?.category ?: com.example.data.model.PuzzleCategory.NATURE
+            MusicCatalog.defaultTrackForCategory(activeCat)
+        } else {
+            MusicCatalog.getById(trackId) ?: MusicCatalog.tracks.first()
+        }
+        // Play immediately without waiting for DataStore persistence
+        _currentMusicTrackId.value = resolved.id
+        musicPlayer.setTrack(resolved)
+        val currentVol = settings.value.musicVolumePercent
+        val targetVol = if (currentVol == 0) lastNonZeroVolume.coerceAtLeast(45) else currentVol
+        musicPlayer.setVolumePercent(targetVol)
+        musicPlayer.start()
         viewModelScope.launch {
             settingsRepository.setSelectedMusicId(trackId)
-            val resolved = if (trackId == "auto") {
-                val activeCat = _activeGame.value?.level?.category ?: com.example.data.model.PuzzleCategory.NATURE
-                MusicCatalog.defaultTrackForCategory(activeCat)
-            } else {
-                MusicCatalog.getById(trackId) ?: MusicCatalog.tracks.first()
+            if (currentVol == 0) {
+                settingsRepository.setMusicVolume(targetVol)
             }
-            musicPlayer.setTrack(resolved)
-            _currentMusicTrackId.value = resolved.id
         }
     }
 

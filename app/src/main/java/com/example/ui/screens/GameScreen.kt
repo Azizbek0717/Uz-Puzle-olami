@@ -136,6 +136,7 @@ fun GameScreen(
     onClearHintMessage: () -> Unit,
     onNextLevel: () -> Unit,
     onReplay: () -> Unit,
+    onRetryLoad: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var completionDialogDismissed by remember(state.level.id, state.isCompleted) {
@@ -204,6 +205,7 @@ fun GameScreen(
                         onMovePiece = onMovePiece,
                         onRotatePiece = onRotatePiece,
                         onSetPreviewOverlay = onSetPreviewOverlay,
+                        onRetryLoad = onRetryLoad,
                         modifier = Modifier.fillMaxSize(),
                     )
                     state.hintMessage?.let { msg ->
@@ -452,6 +454,7 @@ fun GameScreen(
                         onMovePiece = onMovePiece,
                         onRotatePiece = onRotatePiece,
                         onSetPreviewOverlay = onSetPreviewOverlay,
+                        onRetryLoad = onRetryLoad,
                         modifier = Modifier.fillMaxSize(),
                     )
                     state.hintMessage?.let { msg ->
@@ -745,6 +748,7 @@ private fun JigsawBoardPane(
     onMovePiece: (pieceId: Int, normX: Float, normY: Float, dropped: Boolean, fromTray: Boolean) -> Unit,
     onRotatePiece: (Int) -> Unit,
     onSetPreviewOverlay: (Boolean) -> Unit,
+    onRetryLoad: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val studioColors = LocalStudioColors.current
@@ -753,12 +757,46 @@ private fun JigsawBoardPane(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        if (state.isLoading || state.sourceBitmap == null) {
+        if (state.loadError) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Haqiqiy rasm yuklanmadi",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Internetga ulaning va qayta urinib ko'ring",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onRetryLoad,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .pointerHoverIcon(PointerIcon.Hand)
+                            .testTag("game_retry_load"),
+                        shape = RoundedCornerShape(14.dp),
+                    ) {
+                        Text("Qayta urinish")
+                    }
+                }
+            }
+        } else if (state.isLoading || state.sourceBitmap == null) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "Pazl tayyorlanmoqda...",
+                    text = "Haqiqiy rasm yuklanmoqda...",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

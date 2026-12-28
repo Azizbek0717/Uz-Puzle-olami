@@ -43,6 +43,7 @@ data class PuzzleLevel(
     val seed: Long,
     val variantIndex: Int, // 0..19 within its category
     @DrawableRes val bundledDrawableRes: Int? = null,
+    val photoQuery: String = "",
     val rewardCoins: Int = 25,
     val parSeconds: Int = 90,
 ) {
@@ -91,6 +92,6 @@ data class AppSettings(
     val darkTheme: Boolean = false,
     val unlockAllPreview: Boolean = false,
     val coins: Int = 120,
-    val musicVolumePercent: Int = 35,
+    val musicVolumePercent: Int = 50,
     val selectedMusicId: String = "auto",
 )

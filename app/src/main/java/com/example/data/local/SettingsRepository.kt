@@ -35,7 +35,7 @@ class SettingsRepository(private val context: Context) {
             darkTheme = prefs[Keys.DARK_THEME] ?: false,
             unlockAllPreview = prefs[Keys.UNLOCK_ALL] ?: false,
             coins = prefs[Keys.COINS] ?: 120,
-            musicVolumePercent = (prefs[Keys.MUSIC_VOLUME] ?: 35).coerceIn(0, 100),
+            musicVolumePercent = (prefs[Keys.MUSIC_VOLUME] ?: 50).coerceIn(0, 100),
             selectedMusicId = prefs[Keys.MUSIC_TRACK] ?: "auto",
         )
     }

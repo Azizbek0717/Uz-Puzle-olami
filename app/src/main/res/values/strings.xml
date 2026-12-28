@@ -63,7 +63,7 @@
     <string name="label_settings_dark">Tungi mavzu</string>
     <string name="label_settings_dark_desc">Kechki payt qulay to\'q interfeys</string>
     <string name="label_settings_about">O\'yin haqida</string>
-    <string name="label_settings_about_desc">100 ta bosqich • 100 xil rasm • Oflayn ishlaydi</string>
+    <string name="label_settings_about_desc">100 ta bosqich • Haqiqiy suratlar • Internetdan yuklanadi</string>
     <string name="label_settings_unlock_all">Barcha bosqichlarni ko\'rish</string>
     <string name="label_settings_unlock_all_desc">Sinov uchun istalgan bosqichni ochish</string>
     <string name="label_custom_title">Mening rasmim</string>

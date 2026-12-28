@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Star
@@ -35,8 +36,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,19 +66,24 @@ fun LevelArtworkImage(
     modifier: Modifier = Modifier,
     sizePx: Int = 280,
 ) {
+    var loadState by remember(level.id, sizePx) { mutableIntStateOf(0) } // 0=loading, 1=loaded, 2=error
     val bitmap by produceState<Bitmap?>(initialValue = null, level.id, sizePx) {
-        value = artworkCache.getThumbnail(level, sizePx)
+        loadState = 0
+        val bmp = artworkCache.getThumbnail(level, sizePx)
+        value = bmp
+        loadState = if (bmp != null) 1 else 2
     }
 
     Box(
         modifier = modifier.background(
             Brush.linearGradient(
                 listOf(
-                    level.category.accent.copy(alpha = 0.28f),
+                    level.category.accent.copy(alpha = 0.25f),
                     MaterialTheme.colorScheme.surfaceVariant,
                 )
             )
-        )
+        ),
+        contentAlignment = Alignment.Center,
     ) {
         AnimatedContent(
             targetState = bitmap,
@@ -90,6 +98,23 @@ fun LevelArtworkImage(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+            } else if (loadState == 0) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = level.category.accent,
+                    )
+                }
+            } else {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
         }
     }
