@@ -137,25 +137,30 @@ object LevelCatalog {
             val variantIndex = (levelId - 1) / 5 // 0..19 per category
 
             val (rows, cols, difficulty, rotation) = difficultyForLevel(levelId)
-            val title = when (category) {
-                PuzzleCategory.NATURE -> natureTitles[variantIndex]
-                PuzzleCategory.COSMOS -> cosmosTitles[variantIndex]
-                PuzzleCategory.CARTOON -> cartoonTitles[variantIndex]
-                PuzzleCategory.ANIMALS -> animalTitles[variantIndex]
-                PuzzleCategory.WORLD -> worldTitles[variantIndex]
+            val title = if (levelId == 5) {
+                "Atirgulli qizaloq"
+            } else {
+                when (category) {
+                    PuzzleCategory.NATURE -> natureTitles[variantIndex]
+                    PuzzleCategory.COSMOS -> cosmosTitles[variantIndex]
+                    PuzzleCategory.CARTOON -> cartoonTitles[variantIndex]
+                    PuzzleCategory.ANIMALS -> animalTitles[variantIndex]
+                    PuzzleCategory.WORLD -> worldTitles[variantIndex]
+                }
             }
 
-            // Flagship photorealistic/3D generated assets for levels 1..4
+            // Flagship photorealistic/3D generated assets for levels 1..4 + niece photo on level 5
             val bundledRes = when (levelId) {
                 1 -> R.drawable.img_puzzle_nature
                 2 -> R.drawable.img_puzzle_animals
                 3 -> R.drawable.img_puzzle_cartoon
                 4 -> R.drawable.img_puzzle_cosmos
+                5 -> R.drawable.img_puzzle_niece
                 else -> null
             }
 
             val pieceCount = rows * cols
-            val rewardCoins = 20 + (levelId * 2) + if (rotation) 25 else 0
+            val rewardCoins = 20 + (levelId * 3) + if (rotation) 35 else 0
             val parSeconds = (pieceCount * (if (rotation) 7 else 4)).coerceAtLeast(35)
 
             result.add(
@@ -192,17 +197,18 @@ object LevelCatalog {
 
     private fun difficultyForLevel(id: Int): LevelSpec = when {
         id <= 5 -> LevelSpec(3, 3, DifficultyTier.EASY, false)          // 9 pieces
-        id <= 10 -> LevelSpec(3, 4, DifficultyTier.EASY, false)         // 12 pieces
-        id <= 16 -> LevelSpec(4, 4, DifficultyTier.EASY, false)         // 16 pieces
-        id <= 24 -> LevelSpec(4, 5, DifficultyTier.MEDIUM, false)       // 20 pieces
-        id <= 34 -> LevelSpec(5, 5, DifficultyTier.MEDIUM, false)       // 25 pieces
-        id <= 44 -> LevelSpec(5, 6, DifficultyTier.MEDIUM, false)       // 30 pieces
-        id <= 54 -> LevelSpec(6, 6, DifficultyTier.HARD, false)         // 36 pieces
-        id <= 64 -> LevelSpec(6, 6, DifficultyTier.HARD, true)          // 36 + rotation
-        id <= 74 -> LevelSpec(7, 6, DifficultyTier.EXPERT, true)        // 42 + rotation
-        id <= 84 -> LevelSpec(7, 7, DifficultyTier.EXPERT, true)        // 49 + rotation
-        id <= 92 -> LevelSpec(8, 7, DifficultyTier.LEGEND, true)        // 56 + rotation
-        id <= 97 -> LevelSpec(8, 8, DifficultyTier.LEGEND, true)        // 64 + rotation
-        else -> LevelSpec(9, 9, DifficultyTier.LEGEND, true)            // 81 + rotation
+        id <= 10 -> LevelSpec(4, 4, DifficultyTier.EASY, false)         // 16 pieces
+        id <= 18 -> LevelSpec(5, 5, DifficultyTier.EASY, false)         // 25 pieces
+        id <= 28 -> LevelSpec(6, 6, DifficultyTier.MEDIUM, false)       // 36 pieces
+        id <= 38 -> LevelSpec(7, 7, DifficultyTier.MEDIUM, false)       // 49 pieces
+        id <= 48 -> LevelSpec(8, 8, DifficultyTier.MEDIUM, false)       // 64 pieces
+        id <= 58 -> LevelSpec(9, 9, DifficultyTier.HARD, false)         // 81 pieces
+        id <= 68 -> LevelSpec(9, 9, DifficultyTier.HARD, true)          // 81 + rotation
+        id <= 76 -> LevelSpec(10, 10, DifficultyTier.EXPERT, true)      // 100 + rotation
+        id <= 84 -> LevelSpec(11, 11, DifficultyTier.EXPERT, true)      // 121 + rotation
+        id <= 90 -> LevelSpec(12, 12, DifficultyTier.LEGEND, true)      // 144 + rotation
+        id <= 94 -> LevelSpec(13, 13, DifficultyTier.LEGEND, true)      // 169 + rotation
+        id <= 99 -> LevelSpec(14, 14, DifficultyTier.LEGEND, true)      // 196 + rotation
+        else -> LevelSpec(10, 20, DifficultyTier.LEGEND, true)          // 200 + rotation (widescreen)
     }
 }

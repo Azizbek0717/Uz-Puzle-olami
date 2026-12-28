@@ -32,7 +32,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.hypot
 
 enum class AppTab {
     HOME, LEVELS, COLLECTION, SETTINGS
@@ -159,7 +158,8 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
 
         viewModelScope.launch {
             val source = artworkCache.getFullBitmap(level, sizePx = 860)
-            val saved = if (!forceFresh) puzzleRepository.loadSavedBoard(level.id) else null
+            val rawSaved = if (!forceFresh) puzzleRepository.loadSavedBoard(level.id) else null
+            val saved = rawSaved?.takeIf { it.pieces.size == level.pieceCount }
             val pieces = saved?.pieces ?: JigsawPieceSlicer.generatePieces(
                 rows = level.rows,
                 cols = level.cols,
@@ -340,12 +340,13 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
         val cols = current.level.cols
         val targetX = piece.col.toFloat() / cols
         val targetY = piece.row.toFloat() / rows
-        val snapThreshold = (0.42f / maxOf(rows, cols)).coerceIn(0.055f, 0.13f)
+        val maxCellSnap = 0.42f
 
         val newZ = ++maxZ
         val canSnap = dropped &&
             piece.rotationQuarter == 0 &&
-            hypot(normX - targetX, normY - targetY) <= snapThreshold
+            kotlin.math.abs(normX - targetX) * cols <= maxCellSnap &&
+            kotlin.math.abs(normY - targetY) * rows <= maxCellSnap
 
         val clampedX = normX.coerceIn(-0.08f, 1f - (1f / cols) + 0.08f)
         val clampedY = normY.coerceIn(-0.08f, 1f - (1f / rows) + 0.08f)
@@ -414,8 +415,10 @@ class PuzzleAppViewModel(application: Application) : AndroidViewModel(applicatio
         val cols = current.level.cols
         val targetX = piece.col.toFloat() / cols
         val targetY = piece.row.toFloat() / rows
-        val snapThreshold = (0.38f / maxOf(rows, cols)).coerceIn(0.055f, 0.12f)
-        val autoSnap = !piece.isInTray && nextRot == 0 && hypot(piece.boardX - targetX, piece.boardY - targetY) <= snapThreshold
+        val maxCellSnap = 0.38f
+        val autoSnap = !piece.isInTray && nextRot == 0 &&
+            kotlin.math.abs(piece.boardX - targetX) * cols <= maxCellSnap &&
+            kotlin.math.abs(piece.boardY - targetY) * rows <= maxCellSnap
 
         val updated = current.pieces.map { p ->
             if (p.id == pieceId) {

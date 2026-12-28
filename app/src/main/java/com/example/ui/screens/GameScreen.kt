@@ -29,20 +29,24 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
@@ -85,7 +89,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -95,6 +102,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -106,8 +114,7 @@ import com.example.ui.ActiveGameState
 import com.example.ui.components.formatTimeSeconds
 import com.example.ui.theme.LocalStudioColors
 import kotlinx.coroutines.delay
-import kotlin.math.hypot
-import kotlin.math.min
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @Composable
@@ -131,7 +138,17 @@ fun GameScreen(
     onReplay: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler(onBack = onBack)
+    var completionDialogDismissed by remember(state.level.id, state.isCompleted) {
+        mutableStateOf(false)
+    }
+
+    BackHandler {
+        when {
+            state.isCompleted && !completionDialogDismissed -> completionDialogDismissed = true
+            state.showPreviewOverlay -> onSetPreviewOverlay(false)
+            else -> onBack()
+        }
+    }
 
     LaunchedEffect(state.hintMessage) {
         if (state.hintMessage != null) {
@@ -197,6 +214,18 @@ fun GameScreen(
                         ) {
                             Text(msg)
                         }
+                    }
+                    if (state.isCompleted && completionDialogDismissed) {
+                        CompletedFloatingBar(
+                            state = state,
+                            onShowSummary = { completionDialogDismissed = false },
+                            onNextLevel = onNextLevel,
+                            onReplay = onReplay,
+                            onHome = onBack,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(10.dp),
+                        )
                     }
                 }
 
@@ -434,6 +463,18 @@ fun GameScreen(
                             Text(msg)
                         }
                     }
+                    if (state.isCompleted && completionDialogDismissed) {
+                        CompletedFloatingBar(
+                            state = state,
+                            onShowSummary = { completionDialogDismissed = false },
+                            onNextLevel = onNextLevel,
+                            onReplay = onReplay,
+                            onHome = onBack,
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(8.dp),
+                        )
+                    }
                 }
 
                 SelectedPieceBar(
@@ -519,9 +560,10 @@ fun GameScreen(
         }
     }
 
-    if (state.isCompleted && state.sourceBitmap != null) {
+    if (state.isCompleted && state.sourceBitmap != null && !completionDialogDismissed) {
         CompletionDialog(
             state = state,
+            onDismiss = { completionDialogDismissed = true },
             onNextLevel = onNextLevel,
             onReplay = onReplay,
             onHome = onBack,
@@ -723,28 +765,55 @@ private fun JigsawBoardPane(
             }
         } else {
             val density = LocalDensity.current
-            val boardDp = min(maxWidth.value, maxHeight.value).dp
-            val boardPx = with(density) { boardDp.toPx() }
             val rows = state.level.rows
             val cols = state.level.cols
-            val cellW = boardPx / cols
-            val cellH = boardPx / rows
+            val boardAspect = cols.toFloat() / rows.toFloat()
+            val availW = maxWidth.value
+            val availH = maxHeight.value
+            val (boardWDpVal, boardHDpVal) = if (availW / availH > boardAspect) {
+                (availH * boardAspect) to availH
+            } else {
+                availW to (availW / boardAspect)
+            }
+            val boardWDp = boardWDpVal.dp
+            val boardHDp = boardHDpVal.dp
+            val boardWPx = with(density) { boardWDp.toPx() }
+            val boardHPx = with(density) { boardHDp.toPx() }
+            val cellW = boardWPx / cols
+            val cellH = boardHPx / rows
             val padX = cellW * JigsawPieceSlicer.TAB_MARGIN_RATIO
             val padY = cellH * JigsawPieceSlicer.TAB_MARGIN_RATIO
             val pieceW = cellW + padX * 2
             val pieceH = cellH + padY * 2
+            val pieceWInt = pieceW.roundToInt().coerceAtLeast(1)
+            val pieceHInt = pieceH.roundToInt().coerceAtLeast(1)
             val pieceWDp = with(density) { pieceW.toDp() }
             val pieceHDp = with(density) { pieceH.toDp() }
 
             val sourceImageBitmap = remember(state.sourceBitmap) { state.sourceBitmap.asImageBitmap() }
+            val pieceImageBitmaps = remember(state.pieceBitmaps) {
+                state.pieceBitmaps.mapValues { (_, bmp) -> bmp.asImageBitmap() }
+            }
 
             Box(
                 modifier = Modifier
-                    .size(boardDp)
+                    .size(boardWDp, boardHDp)
                     .shadow(10.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
                     .background(studioColors.boardFelt)
                     .border(3.dp, studioColors.boardBorder, RoundedCornerShape(16.dp))
+                    .pointerInput(state.showPreviewOverlay) {
+                        if (state.showPreviewOverlay) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                        onSetPreviewOverlay(false)
+                                    }
+                                }
+                            }
+                        }
+                    }
                     .testTag("jigsaw_board"),
             ) {
                 if (state.showGhost) {
@@ -759,31 +828,27 @@ private fun JigsawBoardPane(
                 }
 
                 val gridLineColor = studioColors.boardBorder.copy(alpha = 0.55f)
+                // Single batched Canvas for grid + all placed pieces (smooth at 196-200 pieces on Android TV)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     for (c in 1 until cols) {
                         val x = size.width * c / cols
-                        drawLine(gridLineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.5f)
+                        drawLine(gridLineColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.2f)
                     }
                     for (r in 1 until rows) {
                         val y = size.height * r / rows
-                        drawLine(gridLineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.5f)
+                        drawLine(gridLineColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.2f)
                     }
-                }
-
-                placedPieces.forEach { piece ->
-                    val bmp = state.pieceBitmaps[piece.id]
-                    if (bmp != null) {
-                        val img = remember(bmp) { bmp.asImageBitmap() }
-                        val pxX = (piece.col * cellW - padX).roundToInt()
-                        val pxY = (piece.row * cellH - padY).roundToInt()
-                        Image(
-                            bitmap = img,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = Modifier
-                                .offset { IntOffset(pxX, pxY) }
-                                .size(pieceWDp, pieceHDp),
-                        )
+                    placedPieces.forEach { piece ->
+                        val img = pieceImageBitmaps[piece.id]
+                        if (img != null) {
+                            val pxX = (piece.col * cellW - padX).roundToInt()
+                            val pxY = (piece.row * cellH - padY).roundToInt()
+                            drawImage(
+                                image = img,
+                                dstOffset = IntOffset(pxX, pxY),
+                                dstSize = IntSize(pieceWInt, pieceHInt),
+                            )
+                        }
                     }
                 }
 
@@ -807,25 +872,24 @@ private fun JigsawBoardPane(
                 }
 
                 boardFloatingPieces.forEach { piece ->
-                    val bmp = state.pieceBitmaps[piece.id]
-                    if (bmp != null) {
+                    val img = pieceImageBitmaps[piece.id]
+                    if (img != null) {
                         key(piece.id) {
-                            val img = remember(bmp) { bmp.asImageBitmap() }
                             var dragOffsetX by remember(piece.boardX, piece.boardY) { mutableStateOf(0f) }
                             var dragOffsetY by remember(piece.boardX, piece.boardY) { mutableStateOf(0f) }
                             var isDragging by remember { mutableStateOf(false) }
 
-                            val currentPxX = piece.boardX * boardPx + dragOffsetX
-                            val currentPxY = piece.boardY * boardPx + dragOffsetY
+                            val currentPxX = piece.boardX * boardWPx + dragOffsetX
+                            val currentPxY = piece.boardY * boardHPx + dragOffsetY
                             val targetX = piece.col.toFloat() / cols
                             val targetY = piece.row.toFloat() / rows
                             val nearSnap = isDragging &&
                                 piece.rotationQuarter == 0 &&
-                                hypot(currentPxX / boardPx - targetX, currentPxY / boardPx - targetY) <=
-                                (0.42f / maxOf(rows, cols)).coerceIn(0.055f, 0.13f)
+                                abs(currentPxX / boardWPx - targetX) * cols <= 0.42f &&
+                                abs(currentPxY / boardHPx - targetY) * rows <= 0.42f
 
                             val scale by animateFloatAsState(
-                                targetValue = if (isDragging) 1.10f else 1.0f,
+                                targetValue = if (isDragging) 1.12f else 1.0f,
                                 animationSpec = spring(stiffness = Spring.StiffnessMedium),
                                 label = "drag_scale_${piece.id}",
                             )
@@ -838,7 +902,7 @@ private fun JigsawBoardPane(
                             if (nearSnap) {
                                 Box(
                                     modifier = Modifier
-                                        .offset { IntOffset((targetX * boardPx).roundToInt(), (targetY * boardPx).roundToInt()) }
+                                        .offset { IntOffset((targetX * boardWPx).roundToInt(), (targetY * boardHPx).roundToInt()) }
                                         .size(with(density) { cellW.toDp() }, with(density) { cellH.toDp() })
                                         .border(3.dp, Color(0xFF2ED573), RoundedCornerShape(4.dp))
                                         .background(Color(0xFF2ED573).copy(alpha = 0.22f)),
@@ -869,7 +933,7 @@ private fun JigsawBoardPane(
                                             }
                                         }
                                     }
-                                    .pointerInput(piece.id, boardPx) {
+                                    .pointerInput(piece.id, boardWPx, boardHPx) {
                                         detectDragGestures(
                                             onDragStart = {
                                                 isDragging = true
@@ -882,8 +946,8 @@ private fun JigsawBoardPane(
                                                 dragOffsetY += dragAmount.y
                                             },
                                             onDragEnd = {
-                                                val newNormX = (piece.boardX * boardPx + dragOffsetX) / boardPx
-                                                val newNormY = (piece.boardY * boardPx + dragOffsetY) / boardPx
+                                                val newNormX = (piece.boardX * boardWPx + dragOffsetX) / boardWPx
+                                                val newNormY = (piece.boardY * boardHPx + dragOffsetY) / boardHPx
                                                 dragOffsetX = 0f
                                                 dragOffsetY = 0f
                                                 isDragging = false
@@ -1041,107 +1105,340 @@ private fun ToolChip(
 }
 
 @Composable
+private fun CompletedFloatingBar(
+    state: ActiveGameState,
+    onShowSummary: () -> Unit,
+    onNextLevel: () -> Unit,
+    onReplay: () -> Unit,
+    onHome: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        tonalElevation = 8.dp,
+        shadowElevation = 10.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!state.isCustomPhoto && state.level.id < 100) {
+                Button(
+                    onClick = onNextLevel,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .testTag("floating_next_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                ) {
+                    Text(stringResource(R.string.btn_next_level), fontWeight = FontWeight.Bold)
+                }
+            }
+            OutlinedButton(
+                onClick = onReplay,
+                modifier = Modifier
+                    .height(48.dp)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .testTag("floating_replay_button"),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text(stringResource(R.string.btn_replay))
+            }
+            TextButton(
+                onClick = onShowSummary,
+                modifier = Modifier
+                    .height(48.dp)
+                    .pointerHoverIcon(PointerIcon.Hand),
+            ) {
+                Text("Natija")
+            }
+            TextButton(
+                onClick = onHome,
+                modifier = Modifier
+                    .height(48.dp)
+                    .pointerHoverIcon(PointerIcon.Hand),
+            ) {
+                Text(stringResource(R.string.btn_home))
+            }
+        }
+    }
+}
+
+@Composable
 private fun CompletionDialog(
     state: ActiveGameState,
+    onDismiss: () -> Unit,
     onNextLevel: () -> Unit,
     onReplay: () -> Unit,
     onHome: () -> Unit,
 ) {
     val studioColors = LocalStudioColors.current
     val img = remember(state.sourceBitmap) { state.sourceBitmap?.asImageBitmap() }
+    val imgAspect = remember(state.sourceBitmap) {
+        val bmp = state.sourceBitmap
+        if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else 1f
+    }
 
     Dialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true,
+            usePlatformDefaultWidth = false,
+        ),
     ) {
-        AnimatedVisibility(visible = true, enter = scaleIn() + fadeIn()) {
-            Surface(
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp,
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                                onDismiss()
+                            }
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { onDismiss() }
+                }
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            val isLandscape = maxWidth > maxHeight && maxWidth >= 520.dp
+            val dialogMaxH = (maxHeight.value * 0.90f).dp
+
+            AnimatedVisibility(visible = true, enter = scaleIn() + fadeIn()) {
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 8.dp,
+                    shadowElevation = 16.dp,
+                    modifier = Modifier
+                        .widthIn(max = if (isLandscape) 780.dp else 400.dp)
+                        .heightIn(max = dialogMaxH)
+                        .pointerInput(Unit) {
+                            detectTapGestures { /* consume taps inside card so backdrop dismisses only outside */ }
+                        },
                 ) {
-                    Text(
-                        text = stringResource(R.string.label_level_completed),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (s in 1..3) {
+                    Box {
+                        if (isLandscape) {
+                            // Compact 16:9 TV Landscape Two-Pane Victory Card (never clips buttons!)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(18.dp),
+                                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (img != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(max = (dialogMaxH.value - 48f).coerceAtLeast(160f).dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Image(
+                                            bitmap = img,
+                                            contentDescription = state.level.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .aspectRatio(imgAspect.coerceIn(0.8f, 2.0f))
+                                                .clip(RoundedCornerShape(18.dp))
+                                                .border(2.dp, studioColors.starGold, RoundedCornerShape(18.dp)),
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 18.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.label_level_completed),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        for (s in 1..3) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Star,
+                                                contentDescription = null,
+                                                tint = if (s <= state.earnedStars) studioColors.starGold else MaterialTheme.colorScheme.outlineVariant,
+                                                modifier = Modifier.size(34.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                    ) {
+                                        StatBadge(stringResource(R.string.label_time), formatTimeSeconds(state.elapsedSeconds))
+                                        StatBadge(stringResource(R.string.label_moves), state.moves.toString())
+                                        StatBadge(stringResource(R.string.label_coins), "+${state.earnedCoins}")
+                                    }
+                                    Spacer(modifier = Modifier.height(18.dp))
+                                    if (!state.isCustomPhoto && state.level.id < 100) {
+                                        Button(
+                                            onClick = onNextLevel,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(48.dp)
+                                                .pointerHoverIcon(PointerIcon.Hand)
+                                                .testTag("complete_next_button"),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                                        ) {
+                                            Text(stringResource(R.string.btn_next_level), fontWeight = FontWeight.Bold)
+                                        }
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = onReplay,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .pointerHoverIcon(PointerIcon.Hand)
+                                                .testTag("complete_replay_button"),
+                                            shape = RoundedCornerShape(14.dp),
+                                        ) {
+                                            Text(stringResource(R.string.btn_replay), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        TextButton(
+                                            onClick = onHome,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .pointerHoverIcon(PointerIcon.Hand)
+                                                .testTag("complete_home_button"),
+                                        ) {
+                                            Text(stringResource(R.string.btn_home), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            // Scrollable Portrait Victory Card
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.label_level_completed),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 28.dp),
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    for (s in 1..3) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Star,
+                                            contentDescription = null,
+                                            tint = if (s <= state.earnedStars) studioColors.starGold else MaterialTheme.colorScheme.outlineVariant,
+                                            modifier = Modifier.size(36.dp),
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                if (img != null) {
+                                    Image(
+                                        bitmap = img,
+                                        contentDescription = state.level.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(max = 260.dp)
+                                            .aspectRatio(imgAspect.coerceIn(0.8f, 2.0f))
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .border(2.dp, studioColors.starGold, RoundedCornerShape(18.dp)),
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly,
+                                ) {
+                                    StatBadge(stringResource(R.string.label_time), formatTimeSeconds(state.elapsedSeconds))
+                                    StatBadge(stringResource(R.string.label_moves), state.moves.toString())
+                                    StatBadge(stringResource(R.string.label_coins), "+${state.earnedCoins}")
+                                }
+                                Spacer(modifier = Modifier.height(14.dp))
+                                if (!state.isCustomPhoto && state.level.id < 100) {
+                                    Button(
+                                        onClick = onNextLevel,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .pointerHoverIcon(PointerIcon.Hand)
+                                            .testTag("complete_next_button"),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
+                                    ) {
+                                        Text(stringResource(R.string.btn_next_level), fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = onReplay,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .pointerHoverIcon(PointerIcon.Hand)
+                                            .testTag("complete_replay_button"),
+                                        shape = RoundedCornerShape(14.dp),
+                                    ) {
+                                        Text(stringResource(R.string.btn_replay), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    TextButton(
+                                        onClick = onHome,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .pointerHoverIcon(PointerIcon.Hand)
+                                            .testTag("complete_home_button"),
+                                    ) {
+                                        Text(stringResource(R.string.btn_home), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Always-accessible Close (X) button in top-right corner
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .testTag("complete_close_button"),
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Star,
-                                contentDescription = null,
-                                tint = if (s <= state.earnedStars) studioColors.starGold else MaterialTheme.colorScheme.outlineVariant,
-                                modifier = Modifier.size(38.dp),
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.btn_cancel),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (img != null) {
-                        Image(
-                            bitmap = img,
-                            contentDescription = state.level.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .aspectRatio(1f)
-                                .clip(RoundedCornerShape(18.dp))
-                                .border(2.dp, studioColors.starGold, RoundedCornerShape(18.dp)),
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        StatBadge(stringResource(R.string.label_time), formatTimeSeconds(state.elapsedSeconds))
-                        StatBadge(stringResource(R.string.label_moves), state.moves.toString())
-                        StatBadge(stringResource(R.string.label_coins), "+${state.earnedCoins}")
-                    }
-                    Spacer(modifier = Modifier.height(16.dp))
-                    if (!state.isCustomPhoto && state.level.id < 100) {
-                        Button(
-                            onClick = onNextLevel,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .testTag("complete_next_button"),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        ) {
-                            Text(stringResource(R.string.btn_next_level), fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = onReplay,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .testTag("complete_replay_button"),
-                            shape = RoundedCornerShape(14.dp),
-                        ) {
-                            Text(stringResource(R.string.btn_replay))
-                        }
-                        TextButton(
-                            onClick = onHome,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .pointerHoverIcon(PointerIcon.Hand)
-                                .testTag("complete_home_button"),
-                        ) {
-                            Text(stringResource(R.string.btn_home))
                         }
                     }
                 }

@@ -189,11 +189,34 @@ internal object WorldArtPainter {
     private fun drawStainedGlassMandala(canvas: Canvas, w: Float, h: Float, baseHex: Long, accent: Long) {
         val cx = w * 0.50f
         val cy = h * 0.50f
+        val unit = kotlin.math.min(w, h)
         val colors = intArrayOf(rgb(accent), rgb(0xFFFFCA3A), rgb(0xFF00BBF9), rgb(0xFFFF595E), rgb(0xFF8AC926), rgb(baseHex))
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = w * 0.01f; color = rgb(0x1A1B26) }
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = unit * 0.01f; color = rgb(0x1A1B26) }
+        // Decorative glowing corner rosettes for wide 2:1 canvases
+        if (w > h * 1.3f) {
+            ArtHelpers.drawRadialGlow(canvas, w * 0.16f, cy, unit * 0.45f, argb(140, accent))
+            ArtHelpers.drawRadialGlow(canvas, w * 0.84f, cy, unit * 0.45f, argb(140, 0xFFFFCA3A))
+            for (side in listOf(0.14f, 0.86f)) {
+                val sx = w * side
+                for (i in 0 until 12) {
+                    val a = 2 * Math.PI * i / 12
+                    val px = sx + (unit * 0.24f * cos(a)).toFloat()
+                    val py = cy + (unit * 0.24f * sin(a)).toFloat()
+                    canvas.save()
+                    canvas.translate(px, py)
+                    canvas.rotate(Math.toDegrees(a).toFloat() + 90f)
+                    val pCol = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors[(i + 1) % colors.size] }
+                    canvas.drawOval(-unit * 0.042f, -unit * 0.09f, unit * 0.042f, unit * 0.09f, pCol)
+                    canvas.drawOval(-unit * 0.042f, -unit * 0.09f, unit * 0.042f, unit * 0.09f, stroke)
+                    canvas.restore()
+                }
+                canvas.drawCircle(sx, cy, unit * 0.075f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = rgb(0xFFFFE66D) })
+                canvas.drawCircle(sx, cy, unit * 0.075f, stroke)
+            }
+        }
         // Concentric geometric petals
         for (ring in 5 downTo 1) {
-            val r = w * (0.09f * ring)
+            val r = unit * (0.09f * ring)
             val petals = 8 + ring * 2
             val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = colors[ring % colors.size] }
             for (i in 0 until petals) {
@@ -203,15 +226,15 @@ internal object WorldArtPainter {
                 canvas.save()
                 canvas.translate(px, py)
                 canvas.rotate(Math.toDegrees(a).toFloat() + 90f)
-                canvas.drawOval(-w * 0.055f, -w * 0.11f, w * 0.055f, w * 0.11f, fill)
-                canvas.drawOval(-w * 0.055f, -w * 0.11f, w * 0.055f, w * 0.11f, stroke)
+                canvas.drawOval(-unit * 0.055f, -unit * 0.11f, unit * 0.055f, unit * 0.11f, fill)
+                canvas.drawOval(-unit * 0.055f, -unit * 0.11f, unit * 0.055f, unit * 0.11f, stroke)
                 canvas.restore()
             }
         }
         // Central luminous rosette
-        canvas.drawCircle(cx, cy, w * 0.095f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        canvas.drawCircle(cx, cy, unit * 0.095f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(cx - 40f, cy - 40f, cx + 40f, cy + 40f, Color.WHITE, rgb(0xFFFFCA3A), Shader.TileMode.CLAMP)
         })
-        canvas.drawCircle(cx, cy, w * 0.095f, stroke)
+        canvas.drawCircle(cx, cy, unit * 0.095f, stroke)
     }
 }

@@ -28,19 +28,25 @@ class PuzzleArtworkCache(private val context: Context) {
 
         return withContext(Dispatchers.Default) {
             thumbCache.get(key)?.let { return@withContext it }
-            val bmp = renderLevelBitmap(level, sizePx)
+            val bmp = renderLevelBitmap(level, sizePx, sizePx)
             thumbCache.put(key, bmp)
             bmp
         }
     }
 
     suspend fun getFullBitmap(level: PuzzleLevel, sizePx: Int = 860): Bitmap {
-        val key = "full_${level.id}_$sizePx"
+        val widthPx = if (level.cols > level.rows) maxOf(sizePx, 1000) else sizePx
+        val heightPx = if (level.cols != level.rows) {
+            (widthPx.toFloat() * level.rows / level.cols).toInt().coerceAtLeast(360)
+        } else {
+            sizePx
+        }
+        val key = "full_${level.id}_${widthPx}x${heightPx}"
         fullCache.get(key)?.let { return it }
 
         return withContext(Dispatchers.Default) {
             fullCache.get(key)?.let { return@withContext it }
-            val bmp = renderLevelBitmap(level, sizePx)
+            val bmp = renderLevelBitmap(level, widthPx, heightPx)
             fullCache.put(key, bmp)
             bmp
         }
@@ -71,26 +77,31 @@ class PuzzleArtworkCache(private val context: Context) {
         }
     }
 
-    private fun renderLevelBitmap(level: PuzzleLevel, sizePx: Int): Bitmap {
+    private fun renderLevelBitmap(level: PuzzleLevel, widthPx: Int, heightPx: Int): Bitmap {
         val resId = level.bundledDrawableRes
         if (resId != null) {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeResource(context.resources, resId, opts)
+            val maxDim = maxOf(widthPx, heightPx)
             var sample = 1
-            while (opts.outWidth / (sample * 2) >= sizePx && opts.outHeight / (sample * 2) >= sizePx) {
+            while (opts.outWidth / (sample * 2) >= maxDim && opts.outHeight / (sample * 2) >= maxDim) {
                 sample *= 2
             }
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
             val decoded = BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
             if (decoded != null) {
-                return centerCropSquare(decoded, sizePx)
+                return if (widthPx == heightPx) {
+                    centerCropSquare(decoded, widthPx)
+                } else {
+                    centerCropAspect(decoded, widthPx, heightPx)
+                }
             }
         }
 
-        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        val w = sizePx.toFloat()
-        val h = sizePx.toFloat()
+        val w = widthPx.toFloat()
+        val h = heightPx.toFloat()
         when (level.category) {
             PuzzleCategory.NATURE -> NatureArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
             PuzzleCategory.COSMOS -> CosmosArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
@@ -99,6 +110,25 @@ class PuzzleArtworkCache(private val context: Context) {
             PuzzleCategory.WORLD -> WorldArtPainter.draw(canvas, w, h, level.variantIndex, level.seed)
         }
         return bmp
+    }
+
+    private fun centerCropAspect(source: Bitmap, targetW: Int, targetH: Int): Bitmap {
+        val targetAspect = targetW.toFloat() / targetH
+        val srcAspect = source.width.toFloat() / source.height
+        val (cropW, cropH) = if (srcAspect > targetAspect) {
+            (source.height * targetAspect).toInt() to source.height
+        } else {
+            source.width to (source.width / targetAspect).toInt()
+        }
+        val startX = ((source.width - cropW) / 2).coerceAtLeast(0)
+        val startY = ((source.height - cropH) / 2).coerceAtLeast(0)
+        val cropped = Bitmap.createBitmap(source, startX, startY, cropW.coerceAtMost(source.width), cropH.coerceAtMost(source.height))
+        val scaled = if (cropped.width != targetW || cropped.height != targetH) {
+            Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
+        } else cropped
+        if (cropped !== source && cropped !== scaled) cropped.recycle()
+        if (source !== scaled) source.recycle()
+        return scaled
     }
 
     private fun centerCropSquare(source: Bitmap, targetSize: Int): Bitmap {
