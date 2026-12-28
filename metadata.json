@@ -1,0 +1,6 @@
+{
+  "name": "Pazl Olami",
+  "description": "100 ta qiyinlashib boruvchi bosqich va 100 xil chiroyli rasmga ega klassik jigsaw pazl o'yini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

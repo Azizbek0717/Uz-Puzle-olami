@@ -1,0 +1,76 @@
+<resources>
+    <string name="app_name">Pazl Olami</string>
+    <string name="nav_home">Asosiy</string>
+    <string name="nav_levels">Bosqichlar</string>
+    <string name="nav_collection">To\'plam</string>
+    <string name="nav_settings">Sozlamalar</string>
+
+    <string name="cat_all">Barchasi</string>
+    <string name="cat_nature">Tabiat</string>
+    <string name="cat_cosmos">Kosmos</string>
+    <string name="cat_cartoon">Multfilm</string>
+    <string name="cat_animals">Hayvonlar</string>
+    <string name="cat_world">Dunyo</string>
+
+    <string name="btn_play">O\'ynash</string>
+    <string name="btn_continue">Davom ettirish</string>
+    <string name="btn_next_level">Keyingi bosqich</string>
+    <string name="btn_replay">Qayta o\'ynash</string>
+    <string name="btn_home">Bosh sahifa</string>
+    <string name="btn_custom_photo">O\'z rasmingiz</string>
+    <string name="btn_hint">Maslahat</string>
+    <string name="btn_preview">Rasm</string>
+    <string name="btn_edges">Chetlar</string>
+    <string name="btn_rotate">Burish</string>
+    <string name="btn_shuffle">Aralashtirish</string>
+    <string name="btn_reset_progress">Tarixni tozalash</string>
+    <string name="btn_cancel">Bekor qilish</string>
+    <string name="btn_confirm">Tasdiqlash</string>
+
+    <string name="diff_easy">Oson</string>
+    <string name="diff_medium">O\'rta</string>
+    <string name="diff_hard">Qiyin</string>
+    <string name="diff_expert">Usta</string>
+    <string name="diff_legend">Afsona</string>
+
+    <string name="label_level_format">%1$d-bosqich</string>
+    <string name="label_pieces_format">%1$d dona</string>
+    <string name="label_progress_format">%1$d / 100</string>
+    <string name="label_level_completed">Ajoyib! Yig\'ildi!</string>
+    <string name="label_level_locked">Oldingi bosqichni yig\'ing</string>
+    <string name="label_daily_featured">Tavsiya etilgan</string>
+    <string name="label_categories">Bo\'limlar</string>
+    <string name="label_continue_card">Yig\'ishni davom ettiring</string>
+    <string name="label_my_progress">Natijalarim</string>
+    <string name="label_stars_earned">Yulduzlar</string>
+    <string name="label_coins">Tangalar</string>
+    <string name="label_time">Vaqt</string>
+    <string name="label_moves">Harakatlar</string>
+    <string name="label_best_time">Eng yaxshi</string>
+    <string name="label_completed_count">Yig\'ilgan</string>
+    <string name="label_no_completed_yet">Hali yig\'ilgan pazl yo\'q</string>
+    <string name="label_no_completed_hint">Birinchi bosqichni boshlang va chiroyli rasmlarni oching!</string>
+    <string name="label_reset_confirm_title">Progressni o\'chirish?</string>
+    <string name="label_reset_confirm_body">Barcha 100 bosqich bo\'yicha yulduzlar, vaqtlar va saqlangan o\'yinlar o\'chiriladi.</string>
+    <string name="label_rotation_active">Burish rejimi</string>
+    <string name="label_hint_no_coins">Maslahat uchun 20 tanga kerak</string>
+    <string name="label_settings_haptics">Tebranish (Vibratsiya)</string>
+    <string name="label_settings_haptics_desc">Bo\'lak ulanganda sezilarli zarba</string>
+    <string name="label_settings_sound">Ovoz effektlari</string>
+    <string name="label_settings_sound_desc">Bo\'lak ulanishi va g\'alaba ovozi</string>
+    <string name="label_settings_ghost">Shaffof rasm fonda</string>
+    <string name="label_settings_ghost_desc">Yig\'ish paytida orqa fonda xira namuna</string>
+    <string name="label_settings_dark">Tungi mavzu</string>
+    <string name="label_settings_dark_desc">Kechki payt qulay to\'q interfeys</string>
+    <string name="label_settings_about">O\'yin haqida</string>
+    <string name="label_settings_about_desc">100 ta bosqich • 100 xil rasm • Oflayn ishlaydi</string>
+    <string name="label_settings_unlock_all">Barcha bosqichlarni ko\'rish</string>
+    <string name="label_settings_unlock_all_desc">Sinov uchun istalgan bosqichni ochish</string>
+    <string name="label_custom_title">Mening rasmim</string>
+    <string name="label_custom_difficulty">Qiyinlikni tanlang</string>
+    <string name="label_music_section">Fon musiqasi (10 ta kuy)</string>
+    <string name="label_music_volume">Musiqa ovozi</string>
+    <string name="label_music_auto">Avtomatik (bo\'limga mos)</string>
+    <string name="label_music_auto_desc">Tabiatda Golden Brown uslubi, Kosmosda sint-pad...</string>
+    <string name="label_music_muted">Musiqa o\'chirilgan</string>
+</resources>
